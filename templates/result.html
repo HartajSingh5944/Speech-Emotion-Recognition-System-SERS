@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Emotion Detection Result</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <h1> Emotion Detected!</h1>
+        
+        <div class="result-card">
+            <h2>{{ emotion }}</h2>
+            <p>Confidence: {{ confidence }}%</p>
+        </div>
+
+        <div class="predictions">
+            <h3>All Predictions:</h3>
+            
+            {% for emotion_name, probability in all_predictions.items() %}
+            <div class="prediction-item">
+                <span class="emotion-label">{{ emotion_name }}</span>
+                <div class="progress-bar">
+                    <div class="bar" style="width: {{ probability }}%"></div>
+                </div>
+                <span class="percentage">{{ "%.1f"|format(probability) }}%</span>
+            </div>
+            {% endfor %}
+        </div>
+
+        <a href="/" class="btn">Analyze Another Audio</a>
+    </div>
+</body>
+</html>

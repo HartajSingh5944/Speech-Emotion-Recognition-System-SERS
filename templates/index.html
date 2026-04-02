@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Speech Emotion Recognition</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <h1>Speech Emotion Recognition</h1>
+        <p>Upload an audio file or record your voice to detect emotion</p>
+        
+        <form id="uploadForm" enctype="multipart/form-data">
+            <!-- Recording Section -->
+            <div class="record-section">
+                <button type="button" id="recordBtn" class="record-btn">
+                    <span id="recordIcon">●</span>
+                    <span id="recordText">Record Voice</span>
+                </button>
+                <div id="recordingStatus"></div>
+                <audio id="audioPlayback" controls style="display:none; width: 100%; margin-top: 15px;"></audio>
+            </div>
+
+            <div class="divider">
+                <span>OR</span>
+            </div>
+
+            <!-- Upload Section - REMOVED required attribute -->
+            <div class="upload-area" id="uploadArea">
+                <input type="file" name="audio" id="audioFile" accept=".wav">
+                <label for="audioFile">
+                    <span id="uploadText">Choose Audio File</span>
+                </label>
+                <p id="fileName"></p>
+            </div>
+            
+            <button type="submit" class="btn" id="submitBtn" disabled>Analyze Emotion</button>
+        </form>
+        
+        <div id="loading" style="display:none;">
+            <div class="spinner"></div>
+            <p>Processing audio...</p>
+        </div>
+    </div>
+
+    <script>
+        let mediaRecorder;
+        let audioChunks = [];
+        let recordedBlob = null;
+
+        const fileInput = document.getElementById('audioFile');
+        const fileName = document.getElementById('fileName');
+        const form = document.getElementById('uploadForm');
+        const loading = document.getElementById('loading');
+        const submitBtn = document.getElementById('submitBtn');
+        const uploadArea = document.getElementById('uploadArea');
+        const uploadText = document.getElementById('uploadText');
+        
+        const recordBtn = document.getElementById('recordBtn');
+        const recordIcon = document.getElementById('recordIcon');
+        const recordText = document.getElementById('recordText');
+        const recordingStatus = document.getElementById('recordingStatus');
+        const audioPlayback = document.getElementById('audioPlayback');
+
+        // File selection feedback
+        fileInput.addEventListener('change', function() {
+            if (this.files[0]) {
+                fileName.textContent = this.files[0].name;
+                uploadText.textContent = 'File Selected';
+                submitBtn.disabled = false;
+                // Clear recording
+                recordedBlob = null;
+                audioPlayback.style.display = 'none';
+                recordingStatus.textContent = '';
+            } else {
+                fileName.textContent = '';
+                uploadText.textContent = 'Choose Audio File';
+                submitBtn.disabled = !recordedBlob;
+            }
+        });
+
+        // Recording functionality
+        recordBtn.addEventListener('click', async function() {
+            if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ 
+                        audio: {
+                            channelCount: 1,
+                            sampleRate: 22050
+                        }
+                    });
+                    
+                    const options = MediaRecorder.isTypeSupported('audio/webm') 
+                        ? { mimeType: 'audio/webm' }
+                        : { mimeType: 'audio/ogg' };
+                    
+                    mediaRecorder = new MediaRecorder(stream, options);
+                    audioChunks = [];
+
+                    mediaRecorder.ondataavailable = (event) => {
+                        audioChunks.push(event.data);
+                    };
+
+                    mediaRecorder.onstop = async () => {
+                        const mimeType = mediaRecorder.mimeType;
+                        recordedBlob = new Blob(audioChunks, { type: mimeType });
+                        const audioUrl = URL.createObjectURL(recordedBlob);
+                        audioPlayback.src = audioUrl;
+                        audioPlayback.style.display = 'block';
+                        
+                        recordingStatus.textContent = 'Recording saved! Click analyze.';
+                        recordingStatus.style.color = '#00ffff';
+                        submitBtn.disabled = false;
+
+                        // Clear file input
+                        fileInput.value = '';
+                        fileName.textContent = '';
+                        uploadText.textContent = 'Choose Audio File';
+
+                        console.log('Recording saved:', recordedBlob.size, 'bytes');
+                    };
+
+                    mediaRecorder.start();
+                    recordBtn.classList.add('recording');
+                    recordIcon.textContent = '■';
+                    recordText.textContent = 'Stop Recording';
+                    recordingStatus.textContent = 'Recording...';
+                    recordingStatus.style.color = '#ff0000';
+                    
+                } catch (error) {
+                    alert('Microphone access denied!');
+                    console.error('Microphone error:', error);
+                }
+            } else {
+                mediaRecorder.stop();
+                mediaRecorder.stream.getTracks().forEach(track => track.stop());
+                recordBtn.classList.remove('recording');
+                recordIcon.textContent = '●';
+                recordText.textContent = 'Record Voice';
+            }
+        });
+
+        // Form submission
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            console.log('Form submitted!');
+            console.log('Recorded blob:', recordedBlob);
+            console.log('File input:', fileInput.files[0]);
+            
+            const formData = new FormData();
+
+            // Use recorded audio or uploaded file
+            if (recordedBlob) {
+                const extension = recordedBlob.type.includes('webm') ? 'webm' : 'ogg';
+                formData.append('audio', recordedBlob, `recording.${extension}`);
+                console.log('Sending recorded audio');
+            } else if (fileInput.files[0]) {
+                formData.append('audio', fileInput.files[0]);
+                console.log('Sending uploaded file');
+            } else {
+                alert('Please record or upload audio first!');
+                return;
+            }
+
+            loading.style.display = 'block';
+            form.style.display = 'none';
+
+            try {
+                console.log('Sending request to /predict...');
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                console.log('Response status:', response.status);
+
+                if (response.ok) {
+                    const html = await response.text();
+                    document.body.innerHTML = html;
+                } else {
+                    const error = await response.json();
+                    alert('Error: ' + error.error);
+                    loading.style.display = 'none';
+                    form.style.display = 'block';
+                }
+            } catch (error) {
+                console.error('Fetch error:', error);
+                alert('Error: ' + error);
+                loading.style.display = 'none';
+                form.style.display = 'block';
+            }
+        });
+
+        // Drag and drop
+        uploadArea.addEventListener('dragover', function(e) {
+            e.preventDefault();
+            uploadArea.classList.add('drag-over');
+        });
+
+        uploadArea.addEventListener('dragleave', function(e) {
+            e.preventDefault();
+            uploadArea.classList.remove('drag-over');
+        });
+
+        uploadArea.addEventListener('drop', function(e) {
+            e.preventDefault();
+            uploadArea.classList.remove('drag-over');
+            
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                fileInput.files = files;
+                fileName.textContent = files[0].name;
+                uploadText.textContent = 'File Selected';
+                submitBtn.disabled = false;
+                recordedBlob = null;
+                audioPlayback.style.display = 'none';
+                recordingStatus.textContent = '';
+            }
+        });
+    </script>
+</body>
+</html>

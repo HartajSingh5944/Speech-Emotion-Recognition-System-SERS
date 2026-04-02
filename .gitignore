@@ -1,0 +1,50 @@
+# Python cache and bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+tf_gpu_env/
+.venv/
+env/
+
+# Flask and local app data
+uploads/
+instance/
+.flaskenv
+
+# Environment and secrets
+.env
+.env.*
+
+# IDE and OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+Thumbs.db
+.DS_Store
+
+# Test and tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Notebook checkpoints
+.ipynb_checkpoints/
+
+# Local logs
+*.log
+
+# Model artifacts and large generated files
+*.h5
+*.hdf5
+*.ckpt
+fixed_model.keras
+final_cnn_bilstm_attention.keras
+
+# Keep the model currently used by app.py
+!trained_fixed_model.keras
